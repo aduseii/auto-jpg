@@ -76,8 +76,26 @@ chrome.downloads.onChanged.addListener((delta) => {
   if (state === "complete" || state === "interrupted") closeConverterIfIdle();
 });
 
+// Auto JPG is now part of Quick Image Saver (1.9+). When that's installed and converting,
+// this one stands down so pictures aren't converted twice. You can then remove Auto JPG.
+const QIS_ID = "hpkjlcbchbddcdoampfalndkcdbgcfai";
+let qisCache = { at: 0, converts: false };
+async function qisConverts() {
+  if (Date.now() - qisCache.at < 30000) return qisCache.converts;
+  let converts = false;
+  try {
+    const r = await chrome.runtime.sendMessage(QIS_ID, { type: "qis-converts-jpg" });
+    converts = !!r?.converts;
+  } catch (_) { /* not installed, or an older version */ }
+  qisCache = { at: Date.now(), converts };
+  chrome.storage.local.set({ mergedIntoQis: converts }).catch(() => {});
+  return converts;
+}
+
+const missed = new Set(); // news that came in while a download was being looked at
+
 async function consider(id) {
-  if (handling.has(id)) return;
+  if (handling.has(id)) { missed.add(id); return; }
   handling.add(id);
   busy++; // counted straight away so the converter isn't closed under us
   let done = false;
@@ -87,6 +105,7 @@ async function consider(id) {
     if (!item || item.byExtensionId === chrome.runtime.id || item.state === "interrupted") { done = true; return; }
     if (!item.filename || item.state !== "complete") return; // not finished yet: comes back on "complete"
     done = true;
+    if (await qisConverts()) return; // Quick Image Saver converts it instead
     name = baseName(item.filename);
     const convert = needsJpg(item);
     if (!convert && !worthALook(item)) return;
@@ -94,7 +113,11 @@ async function consider(id) {
   } catch (err) {
     console.warn("Auto JPG: couldn't convert", name, err);
   } finally {
-    if (!done) handling.delete(id);
+    const again = missed.delete(id);
+    if (!done) {
+      handling.delete(id);
+      if (again) consider(id); // it finished in the meantime: a quick download
+    }
     busy--;
     closeConverterIfIdle();
   }
@@ -358,13 +381,18 @@ async function runUpdateCheck(manual) {
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === UPDATE.alarm || a.name === UPDATE.retryAlarm) checkForUpdate(false);
 });
-chrome.runtime.onStartup.addListener(() => ensureUpdateAlarm(1));
+chrome.runtime.onStartup.addListener(() => { ensureUpdateAlarm(1); qisConverts(); });
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.clear(UPDATE.alarm).finally(() => ensureUpdateAlarm(1));
   setUpdateBadge(null);
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === "merged-status") {
+    qisCache.at = 0;
+    qisConverts().then((converts) => sendResponse({ converts }));
+    return true;
+  }
   if (msg?.type === "check-update") {
     checkForUpdate(true).then(sendResponse, (e) => sendResponse({ error: String(e) }));
     return true;

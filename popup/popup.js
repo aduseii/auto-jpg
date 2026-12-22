@@ -70,3 +70,7 @@ $("autoUpdate").addEventListener("change", async (e) => {
 });
 
 load();
+chrome.runtime.sendMessage({ type: "merged-status" }).then((r) => {
+  $("merged").hidden = !r?.converts;
+  if (r?.converts) $("fileAccess").hidden = true;
+}).catch(() => {});

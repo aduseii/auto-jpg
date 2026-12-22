@@ -1,5 +1,7 @@
 # Auto JPG
 
+> **Auto JPG is now part of [Quick Image Saver](https://github.com/aduseii/quick-image-saver) (version 1.9 and later).** Use that instead. If both are installed, this one sees that Quick Image Saver is converting and stays out of the way, so you can simply remove Auto JPG.
+
 A Chrome / Edge extension that saves the pictures you download in formats the **Windows 11 Photos app can't save edits to** (WebP, AVIF, HEIC/HEIF and GIF) as **JPG**. The JPG is what shows up in your browser's downloads list, so **Open file** opens the JPG, and you can edit and save it in Photos normally. Keeps itself up to date.
 
 ## Install (Chrome, Edge, Brave)
